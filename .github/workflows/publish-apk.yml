@@ -1,0 +1,35 @@
+name: Publish Staged APK Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'staging/*.apk'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create or update GitHub Release from staged APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for APK in staging/*.apk; do
+            [ -f "$APK" ] || continue
+            BASE=$(basename "$APK")
+            TAG=$(echo "$BASE" | sed -E 's/.*-(v[0-9]+\.[0-9]+\.[0-9]+)\.apk/\1/')
+            SHA=$(sha256sum "$APK" | awk '{print $1}')
+            NOTES="Signed arm64-v8a release ${TAG}.\n\nSHA-256: ${SHA}"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$APK" --clobber
+              gh release edit "$TAG" --notes "$(printf '%b' "$NOTES")"
+            else
+              gh release create "$TAG" "$APK" \
+                --title "Anaesthesia Addict ${TAG}" \
+                --notes "$(printf '%b' "$NOTES")"
+            fi
+          done
